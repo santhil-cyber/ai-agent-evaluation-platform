@@ -1,0 +1,28 @@
+name: Offline checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: uv sync --frozen
+      - run: uv run ruff check evalkit tests
+      - run: uv run python -m pytest -q
+      - run: uv run python -m evalkit offline
+      - working-directory: dashboard
+        run: |
+          npm ci
+          npm run build
+          npm run check
+          python3 -m http.server 4237 --bind 127.0.0.1 --directory out &
+          npm run smoke

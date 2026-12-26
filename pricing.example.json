@@ -1,0 +1,13 @@
+{
+  "models": ["provider-a/model", "provider-b/model", "provider-c/model"],
+  "judge": "judge-provider/model",
+  "limit": 500,
+  "continue_above_500": false,
+  "inr_per_usd": 0,
+  "max_inr_per_call": {
+    "provider-a/model": 0,
+    "provider-b/model": 0,
+    "provider-c/model": 0,
+    "judge-provider/model": 0
+  }
+}
