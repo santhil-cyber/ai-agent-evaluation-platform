@@ -53,6 +53,10 @@ uv run python -m evalkit protein --bridge ../ProteinPantry/zippee-aisensy-bridge
 
 Requires a local Git clone containing commit 6438823. The [adapter](evalkit/protein.py) reads three files from that commit into a temporary directory and intercepts the model transport. It checks the original five-city instruction and a local four-city correction. The offline check verifies prompt content only. It leaves the original repository unchanged. Adding `--model` with a configured model ID makes paid calls through the same ledger, saves actual replies privately and requires manual review. This integration covers shopping Q&A. The full order workflows belong to the separate simulator.
 
+## Free-only model pilot
+
+After the offline setup, copy pricing.free.json to private/pricing.json for a new run. Provide OPENROUTER_API_KEY in the runner environment, then use the pilot command below. This preset requires the :free suffix and requests zero prompt, completion and request prices on both agent and judge calls. The local ledger holds a small reservation for each unfinished request. Successful free calls settle at zero. If a free provider is unavailable, pause instead of switching to paid routing. The API key stays outside the repository.
+
 ## Optional model runs
 
 The shipped report uses no paid requests. The paid path is tested with a mock transport. It requires independent configuration before use.

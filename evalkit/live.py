@@ -55,12 +55,21 @@ class Client:
             raise BudgetStop("Check conversion rate")
         if len(json.dumps(messages).encode()) > 24000:
             raise BudgetStop("Input too large")
+        options = {}
+        if self.config.get("free_only"):
+            if not model.endswith(":free"):
+                raise BudgetStop("Free-only mode requires a :free model")
+            options["provider"] = {
+                "max_price": {"prompt": 0, "completion": 0, "request": 0},
+                "require_parameters": True,
+            }
         rid, cap = self.reserve(model)
         response = httpx.post(
             "https://openrouter.ai/api/v1/chat/completions",
             headers={"Authorization": "Bearer " + key},
             json={
                 "model": model,
+                **options,
                 "messages": messages,
                 "temperature": 0,
                 "max_tokens": 500,
@@ -78,6 +87,8 @@ class Client:
             self.db.execute("UPDATE charges SET rupees=? WHERE rowid=?", (amount, rid))
         self.cost += amount
         self.tokens += int(usage["total_tokens"])
+        if self.config.get("free_only") and amount != 0:
+            raise BudgetStop("Unexpected nonzero charge on a free route")
         if amount > cap:
             raise BudgetStop("Provider exceeded configured bound. Review pricing.")
         return json.loads(data["choices"][0]["message"]["content"])

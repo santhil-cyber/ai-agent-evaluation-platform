@@ -190,3 +190,37 @@ def test_calibration(tmp_path, monkeypatch):
         item.update(relevant=True, supported=i != 0)
     path.write_text(json.dumps(items))
     assert calibrate(data)["agreement"] == 0.95
+
+
+def test_free_only_routing(monkeypatch):
+    from pathlib import Path
+
+    import httpx
+
+    cfg = json.loads(Path("pricing.free.json").read_text())
+    monkeypatch.setenv("OPENROUTER_API_KEY", "fake")
+
+    def mock(url, **options):
+        body = options["json"]
+        assert body["provider"]["max_price"] == {
+            "prompt": 0,
+            "completion": 0,
+            "request": 0,
+        }
+        assert body["model"].endswith(":free")
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={
+                "usage": {"cost": 0, "total_tokens": 50},
+                "choices": [{"message": {"content": "{}"}}],
+            },
+        )
+
+    monkeypatch.setattr(httpx, "post", mock)
+    client = Client(sqlite3.connect(":memory:"), cfg, cfg["models"][0])
+    for model in [*cfg["models"], cfg["judge"]]:
+        assert client.call(model, []) == {}
+    with pytest.raises(BudgetStop):
+        client.call("example/paid", [])
+    assert client.cost == 0
