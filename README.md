@@ -2,7 +2,9 @@
 
 Run an agent against fictional carts and orders. Inspect the actions it took, the state it left behind and the evidence behind each verdict. Protein Pantry is the first case study.
 
-![Offline dashboard with simulated results](docs/dashboard.png)
+[Live dashboard](https://santhil-cyber.github.io/ai-agent-evaluation-platform/)
+
+![Dashboard showing Protein GPT results](docs/dashboard.png)
 
 ## Try the offline case study
 
@@ -86,4 +88,3 @@ The simulator report uses no paid requests. The paid path is tested with a mock 
 ## Hosting
 
 [pages.yml](.github/workflows/pages.yml) builds the static dashboard and publishes it to GitHub Pages when dashboard files change on main. It publishes only the saved reports in dashboard/public. It has no API key and makes no model calls. Review every report before committing it, because the site is public. Do not connect it to a Shopify theme or production order system.
-
