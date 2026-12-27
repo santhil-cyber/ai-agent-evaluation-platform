@@ -216,6 +216,7 @@ def main():
             "list",
             "protein",
             "calibrate",
+            "monitor",
         ],
     )
     p.add_argument("--batch")
@@ -223,7 +224,12 @@ def main():
     p.add_argument("--bridge", default="../ProteinPantry/zippee-aisensy-bridge-debug")
     p.add_argument("--base", help="Git revision of the older chatbot")
     p.add_argument("--runs", type=int, default=3)
+    p.add_argument("--env", help="Env file holding the read-only Redis settings")
     args = p.parse_args()
+    if args.cmd == "monitor":
+        from .monitor import serve
+
+        return serve(args.env or Path(args.bridge) / ".env")
     db = db_open()
     if args.cmd == "protein":
         from .protein import benchmark as protein

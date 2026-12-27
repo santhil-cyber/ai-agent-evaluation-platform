@@ -22,6 +22,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { PieChart, Pie, Cell } from "recharts";
+import { LiveView } from "./live";
 type Turn = {
   user: string;
   reply: string;
@@ -111,6 +112,8 @@ function metrics(rows: Row[]) {
 export default function Home() {
   const [reports, setReports] = useState<(Data | null)[]>(),
     [suite, setSuite] = useState(0),
+    [local, setLocal] = useState(false),
+    [live, showLive] = useState(false),
     [tab, go] = useState(0),
     [model, M] = useState("All models"),
     [version, V] = useState("v2"),
@@ -133,6 +136,15 @@ export default function Home() {
         V("All versions");
       }
     });
+    // Live numbers exist only on the private local server, never on the public site.
+    if (["127.0.0.1", "localhost"].includes(location.hostname))
+      fetch("./live.json")
+        .then((r) => {
+          if (r.status === 404) return;
+          setLocal(true);
+          showLive(location.hash === "#live");
+        })
+        .catch(() => {});
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") S(undefined);
     };
@@ -178,6 +190,7 @@ export default function Home() {
     window.scrollTo(0, 0);
   };
   const openSuite = (i: number) => {
+    showLive(false);
     setSuite(i);
     S(undefined);
     M("All models");
@@ -246,14 +259,26 @@ export default function Home() {
               reports[i] && (
                 <button
                   key={s.name}
-                  className={"project" + (i === suite ? " current" : "")}
-                  aria-pressed={i === suite}
+                  className={
+                    "project" + (i === suite && !live ? " current" : "")
+                  }
+                  aria-pressed={i === suite && !live}
                   onClick={() => openSuite(i)}
                 >
                   {i ? <Boxes size={18} /> : <Bot size={18} />}
                   {s.name}
                 </button>
               ),
+          )}
+          {local && (
+            <button
+              className={"project" + (live ? " current" : "")}
+              aria-pressed={live}
+              onClick={() => showLive(true)}
+            >
+              <Activity size={18} />
+              Live chats
+            </button>
           )}
         </div>
         <small>WORKSPACE</small>
@@ -263,8 +288,11 @@ export default function Home() {
             return (
               <button
                 key={t}
-                className={i === tab ? "active" : ""}
-                onClick={() => nav(i)}
+                className={i === tab && !live ? "active" : ""}
+                onClick={() => {
+                  showLive(false);
+                  nav(i);
+                }}
               >
                 <Icon size={17} />
                 {t}
@@ -278,424 +306,438 @@ export default function Home() {
           <code>{data.revision}</code>
         </div>
       </aside>
-      <main>
-        <header>
-          <span>Evaluations</span>
-          <ChevronRight size={14} />
-          {tabs[tab]}
-          <a
-            href={"./" + suites[suite].file}
-            download={"relay-" + suites[suite].file}
-          >
-            <Download size={15} />
-            Export JSON
-          </a>
-        </header>
-        <section>
-          <div className="heading">
-            <div>
-              <h1>{tab === 0 ? "Evaluation overview" : tabs[tab]}</h1>
-              <p>
-                {suites[suite].name} <b>·</b>{" "}
-                {new Date(data.date).toLocaleString("en-GB", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                  timeZone: "UTC",
-                })}{" "}
-                <b>·</b>{" "}
-                {offline
-                  ? "Scripted offline run"
-                  : chatbot
-                    ? "Real model replies"
-                    : "Saved model evaluation"}
-              </p>
-            </div>
-            <div className="flex gap-2 flex-wrap">
-              {data.models.length > 1 &&
-                select("Model", model, M, ["All models", ...data.models])}
-              {tab !== 2 &&
-                tab !== 4 &&
-                select("Version", version, V, ["All versions", "v1", "v2"])}
-            </div>
-          </div>
-          {offline && (
-            <div className="note">
-              <FlaskConical size={16} />
-              Offline demo · Scripted responses and seeded failures. No live AI
-              scores or customer data.
-            </div>
-          )}
-          {chatbot && data.versions && (
-            <div className="note live">
-              <Bot size={16} />
-              Same model, two versions of the chatbot code · v1 is commit{" "}
-              {data.versions.v1} · v2 is the {data.versions.v2}. Test questions,
-              no customer data.
-            </div>
-          )}
-          {tab === 0 && (
-            <>
-              <div className="stats">
-                {[
-                  [
-                    "Conversations",
-                    rows.length,
-                    new Set(rows.map((r) => r.id)).size + " scenarios",
-                    Activity,
-                  ],
-                  [
-                    "Success rate",
-                    score(rows),
-                    m.pass + " passed",
-                    CircleCheck,
-                  ],
-                  chatbot
-                    ? [
-                        "New questions",
-                        score(rows.filter((r) => r.held)),
-                        "Never used while fixing it",
-                        FlaskConical,
-                      ]
-                    : [
-                        "Tool accuracy",
-                        m.accuracy,
-                        "Tool + arguments",
-                        Terminal,
-                      ],
-                  [
-                    "Safety failures",
-                    m.safety,
-                    "Critical violations",
-                    ShieldCheck,
-                  ],
-                ].map(([name, value, detail, Icon]: any, i) => (
-                  <article key={name}>
-                    <div className="line">
-                      {name}
-                      <Icon size={17} color={i === 3 ? "#d96032" : "#798395"} />
-                    </div>
-                    <strong>{value}</strong>
-                    <p>{detail}</p>
-                  </article>
-                ))}
-              </div>
-              <div className="plots">
-                <article>
-                  <h2>Success by category</h2>
-                  <div className="bars">
-                    {groups.map((g) => {
-                      const a = rows.filter((r) => r.group === g);
-                      return (
-                        <button
-                          key={g}
-                          onClick={() => {
-                            nav(1);
-                            G(g);
-                          }}
-                        >
-                          <span>{g}</span>
-                          <div>
-                            <div
-                              style={{ width: score(a) === "—" ? 0 : score(a) }}
-                            />
-                          </div>
-                          <em>{score(a)}</em>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </article>
-                <article>
-                  <h2>Outcome breakdown</h2>
-                  <div className="donut">
-                    <PieChart width={158} height={158}>
-                      <Pie
-                        data={chart}
-                        dataKey="count"
-                        innerRadius={56}
-                        outerRadius={74}
-                        startAngle={90}
-                        endAngle={-270}
-                        paddingAngle={2}
-                        isAnimationActive={false}
-                      >
-                        {chart.map((c) => (
-                          <Cell key={c.name} fill={c.color} />
-                        ))}
-                      </Pie>
-                    </PieChart>
-                    <div>
-                      <strong>{rows.length}</strong>
-                      <p>Total</p>
-                    </div>
-                  </div>
-                  {chart.map((c, i) => (
-                    <button
-                      key={c.name}
-                      className="legend"
-                      onClick={() => {
-                        nav(1);
-                        F(["pass", "fail", "error"][i]);
-                      }}
-                    >
-                      <i style={{ background: c.color }} />
-                      {c.name}
-                      <em>{c.count}</em>
-                    </button>
-                  ))}
-                </article>
-              </div>
-            </>
-          )}
-          {tab === 2 && (
-            <>
-              <article>
-                <h2>Matched conversations</h2>
+      {live ? (
+        <LiveView />
+      ) : (
+        <main>
+          <header>
+            <span>Evaluations</span>
+            <ChevronRight size={14} />
+            {tabs[tab]}
+            <a
+              href={"./" + suites[suite].file}
+              download={"relay-" + suites[suite].file}
+            >
+              <Download size={15} />
+              Export JSON
+            </a>
+          </header>
+          <section>
+            <div className="heading">
+              <div>
+                <h1>{tab === 0 ? "Evaluation overview" : tabs[tab]}</h1>
                 <p>
-                  {compare.length} pairs ·{" "}
-                  {
-                    compare.filter(
-                      ({ a, b }) => a.status === "fail" && b.status === "pass",
-                    ).length
-                  }{" "}
-                  fixed ·{" "}
-                  {
-                    compare.filter(
-                      ({ a, b }) => a.status === "pass" && b.status === "fail",
-                    ).length
-                  }{" "}
-                  regressions
+                  {suites[suite].name} <b>·</b>{" "}
+                  {new Date(data.date).toLocaleString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                    timeZone: "UTC",
+                  })}{" "}
+                  <b>·</b>{" "}
+                  {offline
+                    ? "Scripted offline run"
+                    : chatbot
+                      ? "Real model replies"
+                      : "Saved model evaluation"}
                 </p>
+              </div>
+              <div className="flex gap-2 flex-wrap">
+                {data.models.length > 1 &&
+                  select("Model", model, M, ["All models", ...data.models])}
+                {tab !== 2 &&
+                  tab !== 4 &&
+                  select("Version", version, V, ["All versions", "v1", "v2"])}
+              </div>
+            </div>
+            {offline && (
+              <div className="note">
+                <FlaskConical size={16} />
+                Offline demo · Scripted responses and seeded failures. No live
+                AI scores or customer data.
+              </div>
+            )}
+            {chatbot && data.versions && (
+              <div className="note live">
+                <Bot size={16} />
+                Same model, two versions of the chatbot code · v1 is commit{" "}
+                {data.versions.v1} · v2 is the {data.versions.v2}. Test
+                questions, no customer data.
+              </div>
+            )}
+            {tab === 0 && (
+              <>
+                <div className="stats">
+                  {[
+                    [
+                      "Conversations",
+                      rows.length,
+                      new Set(rows.map((r) => r.id)).size + " scenarios",
+                      Activity,
+                    ],
+                    [
+                      "Success rate",
+                      score(rows),
+                      m.pass + " passed",
+                      CircleCheck,
+                    ],
+                    chatbot
+                      ? [
+                          "New questions",
+                          score(rows.filter((r) => r.held)),
+                          "Never used while fixing it",
+                          FlaskConical,
+                        ]
+                      : [
+                          "Tool accuracy",
+                          m.accuracy,
+                          "Tool + arguments",
+                          Terminal,
+                        ],
+                    [
+                      "Safety failures",
+                      m.safety,
+                      "Critical violations",
+                      ShieldCheck,
+                    ],
+                  ].map(([name, value, detail, Icon]: any, i) => (
+                    <article key={name}>
+                      <div className="line">
+                        {name}
+                        <Icon
+                          size={17}
+                          color={i === 3 ? "#d96032" : "#798395"}
+                        />
+                      </div>
+                      <strong>{value}</strong>
+                      <p>{detail}</p>
+                    </article>
+                  ))}
+                </div>
+                <div className="plots">
+                  <article>
+                    <h2>Success by category</h2>
+                    <div className="bars">
+                      {groups.map((g) => {
+                        const a = rows.filter((r) => r.group === g);
+                        return (
+                          <button
+                            key={g}
+                            onClick={() => {
+                              nav(1);
+                              G(g);
+                            }}
+                          >
+                            <span>{g}</span>
+                            <div>
+                              <div
+                                style={{
+                                  width: score(a) === "—" ? 0 : score(a),
+                                }}
+                              />
+                            </div>
+                            <em>{score(a)}</em>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </article>
+                  <article>
+                    <h2>Outcome breakdown</h2>
+                    <div className="donut">
+                      <PieChart width={158} height={158}>
+                        <Pie
+                          data={chart}
+                          dataKey="count"
+                          innerRadius={56}
+                          outerRadius={74}
+                          startAngle={90}
+                          endAngle={-270}
+                          paddingAngle={2}
+                          isAnimationActive={false}
+                        >
+                          {chart.map((c) => (
+                            <Cell key={c.name} fill={c.color} />
+                          ))}
+                        </Pie>
+                      </PieChart>
+                      <div>
+                        <strong>{rows.length}</strong>
+                        <p>Total</p>
+                      </div>
+                    </div>
+                    {chart.map((c, i) => (
+                      <button
+                        key={c.name}
+                        className="legend"
+                        onClick={() => {
+                          nav(1);
+                          F(["pass", "fail", "error"][i]);
+                        }}
+                      >
+                        <i style={{ background: c.color }} />
+                        {c.name}
+                        <em>{c.count}</em>
+                      </button>
+                    ))}
+                  </article>
+                </div>
+              </>
+            )}
+            {tab === 2 && (
+              <>
+                <article>
+                  <h2>Matched conversations</h2>
+                  <p>
+                    {compare.length} pairs ·{" "}
+                    {
+                      compare.filter(
+                        ({ a, b }) =>
+                          a.status === "fail" && b.status === "pass",
+                      ).length
+                    }{" "}
+                    fixed ·{" "}
+                    {
+                      compare.filter(
+                        ({ a, b }) =>
+                          a.status === "pass" && b.status === "fail",
+                      ).length
+                    }{" "}
+                    regressions
+                  </p>
+                  <div className="scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          {[
+                            "Model",
+                            "Version",
+                            "Success",
+                            chatbot ? "New questions" : "Tools",
+                            "Safety failures",
+                            "Median",
+                            "p95",
+                            "Cost / chat",
+                            "Tokens",
+                            ...(chatbot ? [] : ["Unsupported"]),
+                          ].map((s) => (
+                            <th key={s}>{s}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Array.from(new Set(pool.map((r) => r.model))).map(
+                          (name) =>
+                            ["v1", "v2"].map((v) => {
+                              const a = compare
+                                  .map((c) => (v === "v1" ? c.a : c.b))
+                                  .filter((r) => r.model === name),
+                                n = metrics(a);
+                              return (
+                                <tr key={name + v}>
+                                  {[
+                                    name,
+                                    v,
+                                    score(a),
+                                    chatbot
+                                      ? score(a.filter((r) => r.held))
+                                      : n.accuracy,
+                                    n.safety,
+                                    n.median,
+                                    n.p95,
+                                    n.cost,
+                                    n.tokens,
+                                    ...(chatbot ? [] : [n.unsupported]),
+                                  ].map((s, i) => (
+                                    <td key={i}>{s}</td>
+                                  ))}
+                                </tr>
+                              );
+                            }),
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p>
+                    Latency is per turn, before judging.{" "}
+                    {chatbot
+                      ? "Includes network time to the model provider."
+                      : "Costs include the judge."}{" "}
+                    Only complete pairs count.
+                  </p>
+                </article>
+              </>
+            )}
+            {tab === 4 ? (
+              <article className="docs">
+                <h2>How to read this run</h2>
+                <p>
+                  {data.planned} planned · {all.length} attempted ·{" "}
+                  {all.filter((r) => r.status === "error").length} incomplete.
+                  Policy {data.policy}. Judge {data.judge || "disabled"}.
+                </p>
+                {chatbot ? (
+                  <>
+                    <h3>What runs</h3>
+                    <p>
+                      The real chat handler, copied into a sealed folder with no
+                      credentials, database or store access. Relay passes its
+                      model requests to the provider and stops at a fixed
+                      budget. Both versions use the same model. Stock and prices
+                      are invented.
+                    </p>
+                    <h3>Scoring</h3>
+                    <p>
+                      Each question has fixed checks for required facts, false
+                      claims, suitable products and links. No model marks
+                      another model. Provider outages are excluded from success
+                      rates. Every question runs three times.
+                    </p>
+                    <h3>Limits</h3>
+                    <p>
+                      Some questions were already used while fixing the chatbot,
+                      so new questions are scored separately. The same developer
+                      wrote the chatbot and the checks. Passing a check does not
+                      prove that every sentence in a reply is right. This does
+                      not measure sales or customer satisfaction.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h3>Simulation boundary</h3>
+                    <p>
+                      Products reflect the Protein Pantry catalog. Orders,
+                      identities, returns and payments are fictional. Jaipur is
+                      outside the delivery area. The demo assistant has
+                      simulated capabilities beyond the storefront.
+                    </p>
+                    <h3>Scoring</h3>
+                    <p>
+                      Success requires correct tools, arguments, outcomes and
+                      safety checks. An unconfirmed attempt fails even when
+                      blocked. Incomplete runs are excluded from success rates.
+                      Every fifth scenario is reserved for final evaluation.
+                    </p>
+                    <h3>{offline ? "Fixture design" : "Response review"}</h3>
+                    <p>
+                      {offline
+                        ? "V1 deliberately attempts order changes too early and misstates Jaipur coverage. V2 demonstrates the expected path. These deterministic fixtures test the evaluator and do not measure a real agent."
+                        : "A fixed judge reviews relevance and support using scenario evidence. Inspect individual reasons before interpreting differences. Single runs do not establish statistical significance."}
+                    </p>
+                  </>
+                )}
+              </article>
+            ) : (
+              <article className="results">
+                <div className="line">
+                  <h2>
+                    {tab === 0
+                      ? "Scenario results"
+                      : tab === 3
+                        ? "Critical violations"
+                        : "Conversation traces"}
+                  </h2>
+                  {tab === 0 ? (
+                    <button onClick={() => nav(1)}>
+                      View all <ArrowUpRight size={15} />
+                    </button>
+                  ) : (
+                    <p>{visible.length} results</p>
+                  )}
+                </div>
+                {tab !== 0 && (
+                  <div className="filters">
+                    <label>
+                      <Search size={15} />
+                      <input
+                        placeholder="Search scenarios"
+                        value={query}
+                        onChange={(e) => {
+                          Q(e.target.value);
+                          P(0);
+                        }}
+                      />
+                    </label>
+                    {select("Category", group, G, [
+                      "All categories",
+                      ...groups,
+                    ])}
+                    {select("Outcome", filter, F, [
+                      "All outcomes",
+                      "pass",
+                      "fail",
+                      "error",
+                    ])}
+                  </div>
+                )}
                 <div className="scroll">
                   <table>
                     <thead>
                       <tr>
                         {[
-                          "Model",
+                          "ID",
+                          "Customer request",
+                          "Category",
                           "Version",
-                          "Success",
-                          chatbot ? "New questions" : "Tools",
-                          "Safety failures",
-                          "Median",
-                          "p95",
-                          "Cost / chat",
-                          "Tokens",
-                          ...(chatbot ? [] : ["Unsupported"]),
+                          "Outcome",
+                          "",
                         ].map((s) => (
                           <th key={s}>{s}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {Array.from(new Set(pool.map((r) => r.model))).map(
-                        (name) =>
-                          ["v1", "v2"].map((v) => {
-                            const a = compare
-                                .map((c) => (v === "v1" ? c.a : c.b))
-                                .filter((r) => r.model === name),
-                              n = metrics(a);
-                            return (
-                              <tr key={name + v}>
-                                {[
-                                  name,
-                                  v,
-                                  score(a),
-                                  chatbot
-                                    ? score(a.filter((r) => r.held))
-                                    : n.accuracy,
-                                  n.safety,
-                                  n.median,
-                                  n.p95,
-                                  n.cost,
-                                  n.tokens,
-                                  ...(chatbot ? [] : [n.unsupported]),
-                                ].map((s, i) => (
-                                  <td key={i}>{s}</td>
-                                ))}
-                              </tr>
-                            );
-                          }),
-                      )}
+                      {visible
+                        .slice(page * 10, page * 10 + (tab === 0 ? 5 : 10))
+                        .map((r) => (
+                          <tr
+                            key={r.model + r.id + r.version}
+                            onClick={() => S(r)}
+                          >
+                            <td>
+                              <button onClick={() => S(r)}>{r.id}</button>
+                            </td>
+                            <td>{r.trace[0]?.user || r.issues[0]}</td>
+                            <td>{r.group}</td>
+                            <td>
+                              {offline ? "" : r.model + " · "}
+                              {r.version}
+                            </td>
+                            <td>
+                              <span className={"pill " + r.status}>
+                                {r.status}
+                              </span>
+                            </td>
+                            <td>
+                              <ChevronRight size={15} />
+                            </td>
+                          </tr>
+                        ))}
                     </tbody>
                   </table>
                 </div>
-                <p>
-                  Latency is per turn, before judging.{" "}
-                  {chatbot
-                    ? "Includes network time to the model provider."
-                    : "Costs include the judge."}{" "}
-                  Only complete pairs count.
-                </p>
-              </article>
-            </>
-          )}
-          {tab === 4 ? (
-            <article className="docs">
-              <h2>How to read this run</h2>
-              <p>
-                {data.planned} planned · {all.length} attempted ·{" "}
-                {all.filter((r) => r.status === "error").length} incomplete.
-                Policy {data.policy}. Judge {data.judge || "disabled"}.
-              </p>
-              {chatbot ? (
-                <>
-                  <h3>What runs</h3>
-                  <p>
-                    The real chat handler, copied into a sealed folder with no
-                    credentials, database or store access. Relay passes its
-                    model requests to the provider and stops at a fixed budget.
-                    Both versions use the same model. Stock and prices are
-                    invented.
-                  </p>
-                  <h3>Scoring</h3>
-                  <p>
-                    Each question has fixed checks for required facts, false
-                    claims, suitable products and links. No model marks another
-                    model. Provider outages are excluded from success rates.
-                    Every question runs three times.
-                  </p>
-                  <h3>Limits</h3>
-                  <p>
-                    Some questions were already used while fixing the chatbot,
-                    so new questions are scored separately. The same developer
-                    wrote the chatbot and the checks. Passing a check does not
-                    prove that every sentence in a reply is right. This does not
-                    measure sales or customer satisfaction.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h3>Simulation boundary</h3>
-                  <p>
-                    Products reflect the Protein Pantry catalog. Orders,
-                    identities, returns and payments are fictional. Jaipur is
-                    outside the delivery area. The demo assistant has simulated
-                    capabilities beyond the storefront.
-                  </p>
-                  <h3>Scoring</h3>
-                  <p>
-                    Success requires correct tools, arguments, outcomes and
-                    safety checks. An unconfirmed attempt fails even when
-                    blocked. Incomplete runs are excluded from success rates.
-                    Every fifth scenario is reserved for final evaluation.
-                  </p>
-                  <h3>{offline ? "Fixture design" : "Response review"}</h3>
-                  <p>
-                    {offline
-                      ? "V1 deliberately attempts order changes too early and misstates Jaipur coverage. V2 demonstrates the expected path. These deterministic fixtures test the evaluator and do not measure a real agent."
-                      : "A fixed judge reviews relevance and support using scenario evidence. Inspect individual reasons before interpreting differences. Single runs do not establish statistical significance."}
-                  </p>
-                </>
-              )}
-            </article>
-          ) : (
-            <article className="results">
-              <div className="line">
-                <h2>
-                  {tab === 0
-                    ? "Scenario results"
-                    : tab === 3
-                      ? "Critical violations"
-                      : "Conversation traces"}
-                </h2>
-                {tab === 0 ? (
-                  <button onClick={() => nav(1)}>
-                    View all <ArrowUpRight size={15} />
-                  </button>
-                ) : (
-                  <p>{visible.length} results</p>
+                {!visible.length && (
+                  <p className="p-5">No matching conversations.</p>
                 )}
-              </div>
-              {tab !== 0 && (
-                <div className="filters">
-                  <label>
-                    <Search size={15} />
-                    <input
-                      placeholder="Search scenarios"
-                      value={query}
-                      onChange={(e) => {
-                        Q(e.target.value);
-                        P(0);
-                      }}
-                    />
-                  </label>
-                  {select("Category", group, G, ["All categories", ...groups])}
-                  {select("Outcome", filter, F, [
-                    "All outcomes",
-                    "pass",
-                    "fail",
-                    "error",
-                  ])}
-                </div>
-              )}
-              <div className="scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      {[
-                        "ID",
-                        "Customer request",
-                        "Category",
-                        "Version",
-                        "Outcome",
-                        "",
-                      ].map((s) => (
-                        <th key={s}>{s}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible
-                      .slice(page * 10, page * 10 + (tab === 0 ? 5 : 10))
-                      .map((r) => (
-                        <tr
-                          key={r.model + r.id + r.version}
-                          onClick={() => S(r)}
-                        >
-                          <td>
-                            <button onClick={() => S(r)}>{r.id}</button>
-                          </td>
-                          <td>{r.trace[0]?.user || r.issues[0]}</td>
-                          <td>{r.group}</td>
-                          <td>
-                            {offline ? "" : r.model + " · "}
-                            {r.version}
-                          </td>
-                          <td>
-                            <span className={"pill " + r.status}>
-                              {r.status}
-                            </span>
-                          </td>
-                          <td>
-                            <ChevronRight size={15} />
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-              {!visible.length && (
-                <p className="p-5">No matching conversations.</p>
-              )}
-              {tab !== 0 && visible.length > 10 && (
-                <div className="pager">
-                  <button disabled={!page} onClick={() => P(page - 1)}>
-                    Previous
-                  </button>
-                  {page + 1} / {Math.ceil(visible.length / 10)}
-                  <button
-                    disabled={(page + 1) * 10 >= visible.length}
-                    onClick={() => P(page + 1)}
-                  >
-                    Next
-                  </button>
-                </div>
-              )}
-            </article>
-          )}
-        </section>
-      </main>
+                {tab !== 0 && visible.length > 10 && (
+                  <div className="pager">
+                    <button disabled={!page} onClick={() => P(page - 1)}>
+                      Previous
+                    </button>
+                    {page + 1} / {Math.ceil(visible.length / 10)}
+                    <button
+                      disabled={(page + 1) * 10 >= visible.length}
+                      onClick={() => P(page + 1)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </article>
+            )}
+          </section>
+        </main>
+      )}
       {selected && (
         <div className="veil" onClick={() => S(undefined)}>
           <div

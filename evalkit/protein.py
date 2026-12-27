@@ -28,6 +28,7 @@ WANTED = re.compile(r"api/(chat\.js|lib/(chatbot-[\w-]+\.js(on)?|catalog-reply\.
 SKIP = {
     "api/lib/chatbot-rate-limit.js",
     "api/lib/chatbot-questions.js",
+    "api/lib/chatbot-stats.js",
     "api/lib/chatbot-shopify.js",
     "api/lib/chatbot-easyecom.js",
 }
@@ -36,6 +37,8 @@ STUBS = {
 module.exports = { checkChatRateLimit: ok, checkPaidAllowance: ok, checkFeedbackRateLimit: ok,
   reservePaid: async () => 'relay', reconcilePaid: async () => {} };""",
     "api/lib/chatbot-questions.js": "exports.saveQuestion = async () => {};",
+    "api/lib/chatbot-stats.js": """exports.chatCounts = () => ({});
+exports.counted = (handler) => (req, res) => handler(req, res, {});""",
     "node_modules/axios/index.js": "exports.post = (...args) => global.modelCall(...args);",
 }
 

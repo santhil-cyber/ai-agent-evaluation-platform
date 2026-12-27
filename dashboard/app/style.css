@@ -558,3 +558,87 @@ h3 {
     color: var(--sub);
   }
 }
+.columns {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 300px;
+  margin-top: 14px;
+}
+.columns > div {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+.columns i {
+  width: 100%;
+  max-width: 24px;
+  background: var(--green);
+  border-radius: 4px 4px 0 0;
+}
+.columns small {
+  margin: 0;
+  height: 30px;
+  width: 100%;
+  border-top: 1px solid var(--rule);
+  padding-top: 7px;
+  color: var(--sub);
+  font-size: 11px;
+  letter-spacing: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+.columns span {
+  display: none;
+  position: absolute;
+  top: -8px;
+  z-index: 2;
+  background: var(--ink);
+  color: white;
+  border-radius: 7px;
+  padding: 9px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.columns > div:first-child:not(:last-child) span {
+  left: 0;
+}
+.columns > div:last-child:not(:first-child) span {
+  right: 0;
+}
+.columns b {
+  display: block;
+  margin: 0;
+}
+.columns > div:last-child:not(:first-child) small {
+  display: flex;
+  justify-content: flex-end;
+}
+.columns > div:hover span,
+.columns > div:focus span {
+  display: block;
+}
+.columns > div:hover i {
+  opacity: 0.8;
+}
+.facts td {
+  padding: 9px 0;
+  border-top: 1px solid var(--rule);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.facts td:last-child {
+  text-align: right;
+  padding-left: 16px;
+  font-weight: 580;
+}
+.facts {
+  margin-top: 14px;
+}

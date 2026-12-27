@@ -6,7 +6,7 @@
     "build": "next build --webpack",
     "dev": "next dev --hostname 127.0.0.1",
     "check": "tsc --noEmit",
-    "smoke": "node smoke.cjs"
+    "smoke": "node smoke.cjs && node live-smoke.cjs"
   },
   "keywords": [],
   "author": "",

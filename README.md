@@ -70,6 +70,16 @@ uv run python -m evalkit export --batch ID --reviewed
 - **Checks.** [protein_cases.py](evalkit/protein_cases.py) holds fixed checks for facts, false claims, products, links and privacy. No model marks another model. Provider errors are left out of the score and retried on the next run.
 - **Limits.** One developer wrote the chatbot and the checks. Nine questions were already used while fixing it, so new ones are scored separately. Rate limiting is stubbed, and prices are invented. Passing a check does not prove every sentence is right, and nothing here measures sales.
 
+## Private live view
+
+The chatbot adds each chat to one anonymous daily total: messages, errors, AI outages, unanswered questions, speed and cost. After building the dashboard, open the totals with:
+
+```sh
+uv run python -m evalkit monitor --bridge ../ProteinPantry/zippee-aisensy-bridge-debug
+```
+
+[monitor.py](evalkit/monitor.py) listens on this computer only and reads with the read-only Redis token. The token never reaches the browser, and nothing is saved or published. The public site has no live view. Totals include preview and test chats, and they do not grade each reply. Use the evaluation above for quality.
+
 ## Free-only model pilot
 
 After the offline setup, copy pricing.free.json to private/pricing.json for a new run. Provide OPENROUTER_API_KEY in the runner environment, then use the pilot command below. This preset requires the :free suffix and requests zero prompt, completion and request prices on both agent and judge calls. The local ledger holds a small reservation for each unfinished request. Successful free calls settle at zero. If a free provider is unavailable, pause instead of switching to paid routing. The API key stays outside the repository.
