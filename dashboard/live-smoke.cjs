@@ -35,7 +35,7 @@ const { chromium } = require("playwright-core"),
       await p.goto("http://127.0.0.1:4237/#live");
       await p.getByText("Messages per day").waitFor({ timeout: 5000 });
       await p.getByText(/AI service failed 2 times/).waitFor({ timeout: 2000 });
-      await p.getByText(/monthly cap\./).waitFor({ timeout: 2000 });
+      await p.getByText(/monthly limit\./).waitFor({ timeout: 2000 });
       await p.getByLabel("Period").selectOption("30");
       assert.equal(await p.locator(".columns > div").count(), 30);
       await p.locator(".columns > div").nth(29).hover();
@@ -47,10 +47,20 @@ const { chromium } = require("playwright-core"),
       assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
       await p.getByText("Protein GPT", { exact: true }).first().click();
       await p.getByText("Real model replies").waitFor({ timeout: 2000 });
-      const none = await b.newPage();
-      await none.goto("http://127.0.0.1:4237/");
-      await none.waitForSelector("article");
-      assert.equal(await none.getByText("Live chats").count(), 0);
+      // On the public site only totals are available, so no customer wording may appear.
+      const open = await b.newPage();
+      const { questions, ...totals } = body;
+      assert(questions.length);
+      await open.route("**/live.json", (r) => r.fulfill({ status: 404 }));
+      await open.route("**/api/chat-stats", (r) =>
+        r.fulfill({
+          json: totals,
+          headers: { "access-control-allow-origin": "*" },
+        }),
+      );
+      await open.goto("http://127.0.0.1:4237/#live");
+      await open.getByText("Messages per day").waitFor({ timeout: 5000 });
+      assert.equal(await open.getByText("Questions to improve").count(), 0);
       console.log(width, "live ok");
     }
   } finally {

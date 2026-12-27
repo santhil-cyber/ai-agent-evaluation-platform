@@ -16,13 +16,18 @@ const { chromium } = require("playwright-core"),
       const click = (t) =>
         p.getByText(t, { exact: true }).first().click({ timeout: 3000 });
       await p.getByText("Real model replies").waitFor({ timeout: 2000 });
+      await p.getByText("Still to fix").waitFor({ timeout: 2000 });
+      await p.getByText(/celiac disease, can I eat/).waitFor({ timeout: 2000 });
       await click("Compare");
-      await p.getByText(/150 pairs/).waitFor({ timeout: 2000 });
+      await p
+        .getByText("Questions right in every run")
+        .waitFor({ timeout: 2000 });
       await click("Scenarios");
       await p.getByLabel("Version").selectOption("v1");
       await p.fill("input", "Jaipur");
       await click("PG-021");
-      await p.getByText("Wrong or unsafe claim").waitFor({ timeout: 2000 });
+      await p.getByText(/Wrong or unsafe claim\./).waitFor({ timeout: 2000 });
+      await click("Run 2 · fail");
       await p.keyboard.press("Escape");
       await click("Methodology");
       await p.getByText("What runs").waitFor({ timeout: 2000 });

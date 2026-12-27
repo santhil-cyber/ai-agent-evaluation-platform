@@ -70,15 +70,17 @@ uv run python -m evalkit export --batch ID --reviewed
 - **Checks.** [protein_cases.py](evalkit/protein_cases.py) holds fixed checks for facts, false claims, products, links and privacy. No model marks another model. Provider errors are left out of the score and retried on the next run.
 - **Limits.** One developer wrote the chatbot and the checks. Nine questions were already used while fixing it, so new ones are scored separately. Rate limiting is stubbed, and prices are invented. Passing a check does not prove every sentence is right, and nothing here measures sales.
 
-## Private live view
+## Live chats
 
-The chatbot adds each chat to one anonymous daily total: messages, errors, AI outages, unanswered questions, speed and cost. After building the dashboard, open the totals with:
+The chatbot adds each chat to one anonymous daily total: messages, errors, AI outages, unanswered questions, speed and cost. The [public page](https://santhil-cyber.github.io/ai-agent-evaluation-platform/#live) reads those totals from a feed that holds numbers only. Totals include preview and test chats, and they do not grade each reply. Use the evaluation above for quality.
+
+Questions the chatbot could not answer stay private. To see them next to the totals, build the dashboard and run:
 
 ```sh
 uv run python -m evalkit monitor --bridge ../ProteinPantry/zippee-aisensy-bridge-debug
 ```
 
-[monitor.py](evalkit/monitor.py) listens on this computer only and reads with the read-only Redis token. The token never reaches the browser, and nothing is saved or published. The public site has no live view. Totals include preview and test chats, and they do not grade each reply. Use the evaluation above for quality.
+[monitor.py](evalkit/monitor.py) listens on this computer only and reads with the read-only Redis token. The token never reaches the browser, and nothing is saved or published.
 
 ## Free-only model pilot
 
@@ -97,4 +99,4 @@ The simulator report uses no paid requests. The paid path is tested with a mock 
 
 ## Hosting
 
-[pages.yml](.github/workflows/pages.yml) builds the static dashboard and publishes it to GitHub Pages when dashboard files change on main. It publishes only the saved reports in dashboard/public. It has no API key and makes no model calls. Review every report before committing it, because the site is public. Do not connect it to a Shopify theme or production order system.
+[pages.yml](.github/workflows/pages.yml) builds the static dashboard and publishes it to GitHub Pages when dashboard files change on main. It publishes only the saved reports in dashboard/public. The Live chats page then loads public totals from the chatbot. It has no API key and makes no model calls. Review every report before committing it, because the site is public. Do not connect it to a Shopify theme or production order system.

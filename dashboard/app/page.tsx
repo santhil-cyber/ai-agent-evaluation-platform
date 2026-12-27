@@ -22,32 +22,16 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { PieChart, Pie, Cell } from "recharts";
+import {
+  Chat,
+  Compare,
+  names,
+  Overview,
+  Row,
+  seconds,
+  together,
+} from "./chatbot";
 import { LiveView } from "./live";
-type Turn = {
-  user: string;
-  reply: string;
-  tool: string;
-  args: object;
-  result: string;
-  expected: { tool: string; args: object; fact: string };
-  reasons: string[];
-  ms: number;
-  critical: boolean;
-};
-type Row = {
-  id: string;
-  group: string;
-  status: string;
-  model: string;
-  version: string;
-  trace: Turn[];
-  held: boolean;
-  critical: boolean;
-  issues: string[];
-  cost: number;
-  tokens: number;
-  judge?: { reason: string; supported: boolean };
-};
 type Data = {
   rows: Row[];
   mode: string;
@@ -112,7 +96,6 @@ function metrics(rows: Row[]) {
 export default function Home() {
   const [reports, setReports] = useState<(Data | null)[]>(),
     [suite, setSuite] = useState(0),
-    [local, setLocal] = useState(false),
     [live, showLive] = useState(false),
     [tab, go] = useState(0),
     [model, M] = useState("All models"),
@@ -136,15 +119,7 @@ export default function Home() {
         V("All versions");
       }
     });
-    // Live numbers exist only on the private local server, never on the public site.
-    if (["127.0.0.1", "localhost"].includes(location.hostname))
-      fetch("./live.json")
-        .then((r) => {
-          if (r.status === 404) return;
-          setLocal(true);
-          showLive(location.hash === "#live");
-        })
-        .catch(() => {});
+    showLive(location.hash === "#live");
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") S(undefined);
     };
@@ -166,7 +141,11 @@ export default function Home() {
     groups = Array.from(new Set(all.map((r) => r.group)));
   const pool = all.filter((r) => model === "All models" || r.model === model);
   const rows = pool.filter(
-    (r) => tab === 2 || version === "All versions" || r.version === version,
+    (r) =>
+      tab === 2 ||
+      (chatbot && tab === 3) ||
+      version === "All versions" ||
+      r.version === version,
   );
   const m = metrics(rows);
   const visible = rows
@@ -181,6 +160,11 @@ export default function Home() {
           .includes(query.toLowerCase()),
     )
     .sort((a, b) => Number(b.status === "fail") - Number(a.status === "fail"));
+  // Repeated runs of one question share a line, unless one run is chosen.
+  const lines =
+    chatbot && model === "All models"
+      ? together(visible, all)
+      : visible.map((row) => ({ row, runs: 1, pass: 0 }));
   const nav = (i: number) => {
     go(i);
     G("All categories");
@@ -213,7 +197,13 @@ export default function Home() {
         }}
       >
         {options.map((o) => (
-          <option key={o}>{o}</option>
+          <option key={o} value={o}>
+            {!chatbot
+              ? o
+              : o === "All models"
+                ? "All runs"
+                : names[o] || o.replace(/^.* · run/, "Run")}
+          </option>
         ))}
       </select>
       <ChevronDown size={14} />
@@ -270,16 +260,14 @@ export default function Home() {
                 </button>
               ),
           )}
-          {local && (
-            <button
-              className={"project" + (live ? " current" : "")}
-              aria-pressed={live}
-              onClick={() => showLive(true)}
-            >
-              <Activity size={18} />
-              Live chats
-            </button>
-          )}
+          <button
+            className={"project" + (live ? " current" : "")}
+            aria-pressed={live}
+            onClick={() => showLive(true)}
+          >
+            <Activity size={18} />
+            Live chats
+          </button>
         </div>
         <small>WORKSPACE</small>
         <nav>
@@ -301,9 +289,10 @@ export default function Home() {
           })}
         </nav>
         <div className="sidefoot">
-          <Terminal size={16} /> Read-only report
-          <br />
-          <code>{data.revision}</code>
+          <a href="https://github.com/santhil-cyber/ai-agent-evaluation-platform">
+            <Terminal size={16} /> Code on GitHub
+          </a>
+          <code>Report {data.revision.slice(0, 7)}</code>
         </div>
       </aside>
       {live ? (
@@ -325,7 +314,13 @@ export default function Home() {
           <section>
             <div className="heading">
               <div>
-                <h1>{tab === 0 ? "Evaluation overview" : tabs[tab]}</h1>
+                <h1>
+                  {tab !== 0
+                    ? tabs[tab]
+                    : chatbot
+                      ? "Is Protein GPT getting better?"
+                      : "Evaluation overview"}
+                </h1>
                 <p>
                   {suites[suite].name} <b>·</b>{" "}
                   {new Date(data.date).toLocaleString("en-GB", {
@@ -344,9 +339,14 @@ export default function Home() {
               </div>
               <div className="flex gap-2 flex-wrap">
                 {data.models.length > 1 &&
-                  select("Model", model, M, ["All models", ...data.models])}
+                  tab !== 4 &&
+                  select(chatbot ? "Run" : "Model", model, M, [
+                    "All models",
+                    ...data.models,
+                  ])}
                 {tab !== 2 &&
                   tab !== 4 &&
+                  !(chatbot && (tab === 0 || tab === 3)) &&
                   select("Version", version, V, ["All versions", "v1", "v2"])}
               </div>
             </div>
@@ -357,7 +357,7 @@ export default function Home() {
                 AI scores or customer data.
               </div>
             )}
-            {chatbot && data.versions && (
+            {chatbot && data.versions && tab === 4 && (
               <div className="note live">
                 <Bot size={16} />
                 Same model, two versions of the chatbot code · v1 is commit{" "}
@@ -365,7 +365,19 @@ export default function Home() {
                 questions, no customer data.
               </div>
             )}
-            {tab === 0 && (
+            {chatbot && tab === 0 && (
+              <Overview
+                rows={pool}
+                open={S}
+                topic={(g) => {
+                  nav(1);
+                  V("All versions");
+                  G(g);
+                }}
+              />
+            )}
+            {chatbot && tab === 2 && <Compare rows={pool} />}
+            {!chatbot && tab === 0 && (
               <>
                 <div className="stats">
                   {[
@@ -484,7 +496,7 @@ export default function Home() {
                 </div>
               </>
             )}
-            {tab === 2 && (
+            {!chatbot && tab === 2 && (
               <>
                 <article>
                   <h2>Matched conversations</h2>
@@ -627,7 +639,7 @@ export default function Home() {
                   </>
                 )}
               </article>
-            ) : (
+            ) : chatbot && tab === 0 ? null : (
               <article className="results">
                 <div className="line">
                   <h2>
@@ -635,14 +647,16 @@ export default function Home() {
                       ? "Scenario results"
                       : tab === 3
                         ? "Critical violations"
-                        : "Conversation traces"}
+                        : chatbot
+                          ? "Questions"
+                          : "Conversation traces"}
                   </h2>
                   {tab === 0 ? (
                     <button onClick={() => nav(1)}>
                       View all <ArrowUpRight size={15} />
                     </button>
                   ) : (
-                    <p>{visible.length} results</p>
+                    <p>{lines.length} results</p>
                   )}
                 </div>
                 {tab !== 0 && (
@@ -687,9 +701,9 @@ export default function Home() {
                       </tr>
                     </thead>
                     <tbody>
-                      {visible
+                      {lines
                         .slice(page * 10, page * 10 + (tab === 0 ? 5 : 10))
-                        .map((r) => (
+                        .map(({ row: r, runs, pass }) => (
                           <tr
                             key={r.model + r.id + r.version}
                             onClick={() => S(r)}
@@ -700,13 +714,24 @@ export default function Home() {
                             <td>{r.trace[0]?.user || r.issues[0]}</td>
                             <td>{r.group}</td>
                             <td>
-                              {offline ? "" : r.model + " · "}
-                              {r.version}
+                              {chatbot
+                                ? names[r.version]
+                                : (offline ? "" : r.model + " · ") + r.version}
                             </td>
                             <td>
-                              <span className={"pill " + r.status}>
-                                {r.status}
-                              </span>
+                              {runs > 1 ? (
+                                <span
+                                  className={
+                                    "pill " + (pass === runs ? "pass" : "fail")
+                                  }
+                                >
+                                  {pass} of {runs} passed
+                                </span>
+                              ) : (
+                                <span className={"pill " + r.status}>
+                                  {r.status}
+                                </span>
+                              )}
                             </td>
                             <td>
                               <ChevronRight size={15} />
@@ -719,14 +744,14 @@ export default function Home() {
                 {!visible.length && (
                   <p className="p-5">No matching conversations.</p>
                 )}
-                {tab !== 0 && visible.length > 10 && (
+                {tab !== 0 && lines.length > 10 && (
                   <div className="pager">
                     <button disabled={!page} onClick={() => P(page - 1)}>
                       Previous
                     </button>
-                    {page + 1} / {Math.ceil(visible.length / 10)}
+                    {page + 1} / {Math.ceil(lines.length / 10)}
                     <button
-                      disabled={(page + 1) * 10 >= visible.length}
+                      disabled={(page + 1) * 10 >= lines.length}
                       onClick={() => P(page + 1)}
                     >
                       Next
@@ -749,14 +774,16 @@ export default function Home() {
           >
             <div className="line">
               <h2>
-                {selected.id} / {selected.version}
+                {chatbot
+                  ? names[selected.version]
+                  : `${selected.id} / ${selected.version}`}
               </h2>
               <button autoFocus aria-label="Close" onClick={() => S(undefined)}>
                 <X />
               </button>
             </div>
             <p>
-              {selected.model} · {selected.group} ·{" "}
+              {chatbot ? selected.id : selected.model} · {selected.group} ·{" "}
               {chatbot
                 ? selected.held
                   ? "New question"
@@ -769,38 +796,55 @@ export default function Home() {
             {pair && (
               <button className="swap" onClick={() => S(pair)}>
                 <GitCompareArrows size={16} />
-                Inspect {pair.version} · {pair.status}
+                {chatbot
+                  ? `See the ${names[pair.version].toLowerCase()}`
+                  : `Inspect ${pair.version}`}{" "}
+                · {pair.status}
               </button>
             )}
-            {selected.trace.map((t, i) => (
-              <article key={i}>
-                <small>
-                  TURN {i + 1} · {t.ms} ms
-                </small>
-                <h3>{t.user}</h3>
-                <code>
-                  {chatbot ? "Answered by " + t.tool : t.tool}{" "}
-                  {JSON.stringify(t.args)}
-                </code>
-                {!chatbot && <p>Tool result · {t.result}</p>}
-                <h3>{t.reply}</h3>
-                <p>
-                  Expected ·{" "}
-                  {!chatbot &&
-                    t.expected.tool +
-                      " " +
-                      JSON.stringify(t.expected.args) +
-                      " · "}
-                  {t.expected.fact}
-                </p>
-                {t.reasons.map((x) => (
-                  <div className="issue" key={x}>
-                    <TriangleAlert size={14} />
-                    {x}
-                  </div>
-                ))}
-              </article>
-            ))}
+            {chatbot && (
+              <div className="runs" role="group" aria-label="Run">
+                {all
+                  .filter(
+                    (r) =>
+                      r.id === selected.id && r.version === selected.version,
+                  )
+                  .map((r, i) => (
+                    <button
+                      key={r.model}
+                      aria-pressed={r.model === selected.model}
+                      onClick={() => S(r)}
+                    >
+                      Run {i + 1} · {r.status}
+                    </button>
+                  ))}
+              </div>
+            )}
+            {chatbot && <Chat row={selected} />}
+            {!chatbot &&
+              selected.trace.map((t, i) => (
+                <article key={i}>
+                  <small>
+                    TURN {i + 1} · {seconds(t.ms)}
+                  </small>
+                  <h3>{t.user}</h3>
+                  <code>
+                    {t.tool} {JSON.stringify(t.args)}
+                  </code>
+                  <p>Tool result · {t.result}</p>
+                  <h3>{t.reply}</h3>
+                  <p>
+                    Expected · {t.expected.tool}{" "}
+                    {JSON.stringify(t.expected.args)} · {t.expected.fact}
+                  </p>
+                  {t.reasons.map((x) => (
+                    <div className="issue" key={x}>
+                      <TriangleAlert size={14} />
+                      {x}
+                    </div>
+                  ))}
+                </article>
+              ))}
             {selected.judge && <p>Judge · {selected.judge.reason}</p>}
             {!selected.trace.length && selected.issues.join(", ")}
           </div>

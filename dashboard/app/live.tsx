@@ -15,10 +15,19 @@ type Live = {
   updated: string;
   days: Day[];
   spentUsd: number;
-  questions: { day: string; reason: string; question: string }[];
+  capUsd?: number;
+  // Customers' words come only from the private local server.
+  questions?: { day: string; reason: string; question: string }[];
 };
-// Matches the chatbot's default monthly cap.
-const CAP = 10;
+const PUBLIC = "https://pp-chatbot-preview.vercel.app/api/chat-stats";
+const read = (url: string) =>
+  fetch(url, { cache: "no-store" }).then((r) =>
+    r.ok ? (r.json() as Promise<Live>) : Promise.reject(),
+  );
+const load = () =>
+  ["127.0.0.1", "localhost"].includes(location.hostname)
+    ? read("./live.json").catch(() => read(PUBLIC))
+    : read(PUBLIC);
 const pct = (n: number, d: number) =>
   d ? +((100 * n) / d).toFixed(1) + "%" : "—";
 const label = (day: string) =>
@@ -33,22 +42,22 @@ export function LiveView() {
     [range, setRange] = useState(7);
   useEffect(() => {
     let stopped = false;
-    const load = () =>
-      fetch("./live.json", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
+    const refresh = () =>
+      load()
         .then((d) => {
           if (stopped) return;
           setData(d);
           setFailed(false);
         })
         .catch(() => !stopped && setFailed(true));
-    load();
-    const timer = setInterval(load, 30000);
+    refresh();
+    const timer = setInterval(refresh, 30000);
     return () => {
       stopped = true;
       clearInterval(timer);
     };
   }, []);
+  const CAP = data?.capUsd || 10;
   const days = data?.days.slice(-range) || [];
   const sum = (field: string) => days.reduce((n, d) => n + d[field], 0);
   const messages = sum("messages"),
@@ -65,7 +74,7 @@ export function LiveView() {
         sum("track_errors") > 0 &&
           `Order tracking failed ${sum("track_errors")} times. Check the Shopify token.`,
         data.spentUsd >= CAP * 0.8 &&
-          `AI spend is at ${pct(data.spentUsd, CAP)} of the $${CAP} monthly cap.`,
+          `AI spend is at ${pct(data.spentUsd, CAP)} of the $${CAP} monthly limit.`,
         messages >= 20 &&
           sum("unanswered") / messages > 0.1 &&
           `${pct(sum("unanswered"), messages)} of messages had no answer.`,
@@ -80,7 +89,7 @@ export function LiveView() {
       <section>
         <div className="heading">
           <div>
-            <h1>Live chats</h1>
+            <h1>What is Protein GPT doing now?</h1>
             <p>
               {data
                 ? "Updated " +
@@ -109,8 +118,11 @@ export function LiveView() {
         </div>
         <div className="note live">
           <Lock size={16} />
-          Private to this computer. Anonymous totals from the chatbot, including
-          preview and test chats. Days follow India time.
+          <span>
+            Anonymous totals, with no messages or customer details. They include
+            preview and test chats. Days follow India time.
+            {data?.questions && " Questions below show on this computer only."}
+          </span>
         </div>
         {failed && (
           <div className="note" role="alert">
@@ -155,7 +167,7 @@ export function LiveView() {
                   data.spentUsd > 0 && data.spentUsd < 0.01
                     ? "<$0.01"
                     : "$" + data.spentUsd.toFixed(2),
-                  `Of the $${CAP} default cap`,
+                  `Of a $${CAP} limit`,
                   Wallet,
                 ],
               ].map(([name, value, detail, Icon]: any) => (
@@ -222,29 +234,31 @@ export function LiveView() {
                 </table>
               </article>
             </div>
-            <article>
-              <h2>Questions to improve</h2>
-              <p>
-                Recent questions the bot could not answer or a customer marked
-                not helpful. Contact and health details are left out.
-              </p>
-              {data.questions.length ? (
-                <table className="facts">
-                  <tbody>
-                    {data.questions.map((q, i) => (
-                      <tr key={i}>
-                        <td>{q.question}</td>
-                        <td>
-                          {q.reason} · {label(q.day)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <p>None saved in the last 30 days.</p>
-              )}
-            </article>
+            {data.questions && (
+              <article>
+                <h2>Questions to improve</h2>
+                <p>
+                  Recent questions the bot could not answer or a customer marked
+                  not helpful. Contact and health details are left out.
+                </p>
+                {data.questions.length ? (
+                  <table className="facts">
+                    <tbody>
+                      {data.questions.map((q, i) => (
+                        <tr key={i}>
+                          <td>{q.question}</td>
+                          <td>
+                            {q.reason} · {label(q.day)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p>None saved in the last 30 days.</p>
+                )}
+              </article>
+            )}
           </>
         )}
       </section>
