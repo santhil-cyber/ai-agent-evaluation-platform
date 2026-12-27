@@ -67,10 +67,20 @@ label,
   border: 1px solid #364053;
   border-radius: 8px;
   padding: 12px;
-  margin: 24px 3px 20px;
-  background: #1d283b;
-  color: #fff;
+  background: transparent;
+  color: #bcc7d6;
   font-size: 13px;
+  width: 100%;
+}
+.project.current {
+  background: #1d283b;
+  border-color: #f37948;
+  color: #fff;
+}
+.suites {
+  display: grid;
+  gap: 8px;
+  margin: 24px 3px 20px;
 }
 small {
   font-size: 10px;
@@ -187,6 +197,11 @@ select {
 }
 .note svg {
   flex-shrink: 0;
+}
+.note.live {
+  background: #ecf7f3;
+  border-color: #c5e4da;
+  color: #14594b;
 }
 .stats,
 .plots {
@@ -439,9 +454,12 @@ h3 {
     padding: 14px 12px 6px;
   }
   .sidefoot,
-  aside small,
-  .project {
+  aside small {
     display: none;
+  }
+  .suites {
+    grid-template-columns: 1fr 1fr;
+    margin: 6px 3px;
   }
   nav {
     display: flex;

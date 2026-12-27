@@ -48,35 +48,28 @@ class Client:
                 "INSERT INTO charges VALUES(?,?)", (model, amount)
             ).lastrowid, amount
 
-    def call(self, model, messages):
+    def send(self, body, timeout=45, max_bytes=24000):
+        """Post one request. Reserve its upper bound first, then settle the real cost."""
+        model = body["model"]
         key = os.environ["OPENROUTER_API_KEY"]
         rate = float(self.config["inr_per_usd"])
         if not math.isfinite(rate) or rate <= 0:
             raise BudgetStop("Check conversion rate")
-        if len(json.dumps(messages).encode()) > 24000:
+        if len(json.dumps(body["messages"]).encode()) > max_bytes:
             raise BudgetStop("Input too large")
-        options = {}
-        if self.config.get("free_only"):
-            if not model.endswith(":free"):
-                raise BudgetStop("Free-only mode requires a :free model")
-            options["provider"] = {
-                "max_price": {"prompt": 0, "completion": 0, "request": 0},
-                "require_parameters": True,
-            }
+        if self.config.get("free_only") and not model.endswith(":free"):
+            raise BudgetStop("Free-only mode requires a :free model")
         rid, cap = self.reserve(model)
         response = httpx.post(
             "https://openrouter.ai/api/v1/chat/completions",
             headers={"Authorization": "Bearer " + key},
-            json={
-                "model": model,
-                **options,
-                "messages": messages,
-                "temperature": 0,
-                "max_tokens": 500,
-                "response_format": {"type": "json_object"},
-            },
-            timeout=45,
+            json=body,
+            timeout=timeout,
         )
+        if response.status_code in (400, 401, 402, 403, 404, 429):
+            # Refused before any work was done, so nothing was billed.
+            with self.db:
+                self.db.execute("UPDATE charges SET rupees=0 WHERE rowid=?", (rid,))
         response.raise_for_status()
         data = response.json()
         usage = data["usage"]
@@ -91,6 +84,25 @@ class Client:
             raise BudgetStop("Unexpected nonzero charge on a free route")
         if amount > cap:
             raise BudgetStop("Provider exceeded configured bound. Review pricing.")
+        return data
+
+    def call(self, model, messages):
+        options = {}
+        if self.config.get("free_only"):
+            options["provider"] = {
+                "max_price": {"prompt": 0, "completion": 0, "request": 0},
+                "require_parameters": True,
+            }
+        data = self.send(
+            {
+                "model": model,
+                **options,
+                "messages": messages,
+                "temperature": 0,
+                "max_tokens": 500,
+                "response_format": {"type": "json_object"},
+            }
+        )
         return json.loads(data["choices"][0]["message"]["content"])
 
     def ask(self, instruction, payload, judge=False):

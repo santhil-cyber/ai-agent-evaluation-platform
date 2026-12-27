@@ -45,13 +45,28 @@ flowchart LR
 - [Dashboard](dashboard/app/page.tsx) reads one saved batch. Success excludes errors. Tool accuracy requires a correct name and arguments. Compare uses completed version pairs per model. Latencies include planning, simulated calls and responses, excluding the judge. Cost includes judging. Compare the same scenario IDs across providers when a run is partial.
 - To add an agent, implement the plan, respond and judge interface in [live.py](evalkit/live.py), supply model, token and cost fields and pass it to evaluate. To add a store, adapt the catalog, cases and Store simulator. This is a developer extension point, not a hosted connector.
 
-## Protein GPT adapter
+## Protein GPT evaluation
+
+Relay also tests the real Protein GPT chat handler. It compares the code at commit 6438823 (v1) with the current working copy (v2), using the same model for both.
+
+| 27 Dec 2026, Gemini 2.5 Flash Lite | v1 | v2 |
+| --- | --- | --- |
+| All replies, 50 questions × 3 runs | 92 / 150 | 144 / 150 |
+| Questions never used while fixing the chatbot | 86 / 123 | 117 / 123 |
+| Questions passed in all three runs | 27 / 50 | 47 / 50 |
+
+The run cost ₹2.36 at the conservative rate of ₹100 per dollar. It also found faults that v2 still has: an invented fibre figure (PG-010), a vegan request that sometimes shows no product (PG-015) and a wrong denial of bulk supply (PG-044).
 
 ```sh
+export OPENROUTER_API_KEY=...   # use a dedicated key with limited credits
 uv run python -m evalkit protein --bridge ../ProteinPantry/zippee-aisensy-bridge-debug
+uv run python -m evalkit export --batch ID --reviewed
 ```
 
-Requires a local Git clone containing commit 6438823. The [adapter](evalkit/protein.py) reads three files from that commit into a temporary directory and intercepts the model transport. It checks the original five-city instruction and a local four-city correction. The offline check verifies prompt content only. It leaves the original repository unchanged. Adding `--model` with a configured model ID makes paid calls through the same ledger, saves actual replies privately and requires manual review. This integration covers shopping Q&A. The full order workflows belong to the separate simulator.
+- **Sealed copy.** [protein.py](evalkit/protein.py) copies only the chatbot files to a temporary folder. The Node process has no credentials, no Redis, no store modules and no file access outside that folder. Its only way out is a model request, which the Python runner sends. The original repository is never changed.
+- **Budget.** [pricing.protein.json](pricing.protein.json) stops the shared ledger at ₹25. Rejected requests are released, so an outage does not use it up.
+- **Checks.** [protein_cases.py](evalkit/protein_cases.py) holds fixed checks for facts, false claims, products, links and privacy. No model marks another model. Provider errors are left out of the score and retried on the next run.
+- **Limits.** One developer wrote the chatbot and the checks. Nine questions were already used while fixing it, so new ones are scored separately. Rate limiting is stubbed, and prices are invented. Passing a check does not prove every sentence is right, and nothing here measures sales.
 
 ## Free-only model pilot
 
@@ -59,7 +74,7 @@ After the offline setup, copy pricing.free.json to private/pricing.json for a ne
 
 ## Optional model runs
 
-The shipped report uses no paid requests. The paid path is tested with a mock transport. It requires independent configuration before use.
+The simulator report uses no paid requests. The paid path is tested with a mock transport. It requires independent configuration before use.
 
 1. Copy pricing.example.json to private/pricing.json after running offline. Choose three distinct provider prefixes and one fixed judge supporting JSON output. Replace all placeholder IDs and zeros. Set a conservative conversion rate including fees and per-call INR upper bounds covering up to 24,000 input bytes, provider overhead and 500 output tokens. Verify provider pricing before running. Set a matching provider-side credit cap. A local estimate cannot guarantee the amount a provider bills.
 2. Set OPENROUTER_API_KEY in your shell or secret manager. No credentials belong in the browser. Use a dedicated key with limited credits. The following commands send synthetic conversations and product details to OpenRouter.
@@ -68,7 +83,7 @@ The shipped report uses no paid requests. The paid path is tested with a mock tr
 5. Run `uv run python -m evalkit full` to extend the same configuration to at most 600 conversations. Existing records are skipped, including incomplete ones. Code, catalog and pricing configuration identify the batch except spending thresholds. Changing prompts creates a fresh batch. Stay within the remaining budget and disclose partial coverage.
 6. Inspect the full report for sensitive fields and misleading claims. Only then run `uv run python -m evalkit export --batch ID --reviewed`. Automated pattern checks are a secondary safeguard. Rebuild dashboard/out. Keep private/ outside all public releases.
 
-## Release boundary
+## Hosting
 
-The workflow executes offline checks only. It has no publishing step. For a future approved release, use a separate static site with dashboard as the project root, npm run build as the build command and out as the output directory. Do not connect it to a Shopify theme or production order system.
+[pages.yml](.github/workflows/pages.yml) builds the static dashboard and publishes it to GitHub Pages when dashboard files change on main. It publishes only the saved reports in dashboard/public. It has no API key and makes no model calls. Review every report before committing it, because the site is public. Do not connect it to a Shopify theme or production order system.
 

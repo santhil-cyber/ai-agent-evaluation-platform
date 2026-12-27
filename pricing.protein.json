@@ -1,0 +1,8 @@
+{
+  "limit": 25,
+  "inr_per_usd": 100,
+  "max_inr_per_call": {
+    "google/gemini-2.5-flash-lite": 1,
+    "openrouter/free": 0.01
+  }
+}

@@ -187,7 +187,20 @@ def export(data, reviewed=False):
         raw.replace(data["batch"], "").replace(data["revision"], ""),
     ):
         raise ValueError("Sensitive or unreviewed fields")
-    Path("dashboard/public/results.json").write_text(raw)
+    name = "protein" if data.get("suite") == "protein" else "results"
+    Path(f"dashboard/public/{name}.json").write_text(raw)
+
+
+def summary(data):
+    for version in ("v1", "v2"):
+        rows = [r for r in data["rows"] if r["version"] == version]
+        for label, part in [
+            ("all", rows),
+            ("new questions", [r for r in rows if r["held"]]),
+        ]:
+            done = [r for r in part if r["status"] != "error"]
+            passed = sum(r["status"] == "pass" for r in done)
+            print(f"{version} {label}: {passed}/{len(done)} passed")
 
 
 def main():
@@ -208,13 +221,14 @@ def main():
     p.add_argument("--batch")
     p.add_argument("--reviewed", action="store_true")
     p.add_argument("--bridge", default="../ProteinPantry/zippee-aisensy-bridge-debug")
-    p.add_argument("--model")
+    p.add_argument("--base", help="Git revision of the older chatbot")
+    p.add_argument("--runs", type=int, default=3)
     args = p.parse_args()
     db = db_open()
     if args.cmd == "protein":
-        from .protein import check
+        from .protein import benchmark as protein
 
-        check(args, db)
+        summary(report(db, protein(db, args.bridge, args.base, args.runs)))
     elif args.cmd == "list":
         for row in db.execute("SELECT meta FROM runs"):
             print(row[0])
